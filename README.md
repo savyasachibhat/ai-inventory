@@ -57,6 +57,40 @@ dotnet tool restore
 dotnet tool run dotnet-ef migrations add <Name> --project src/InventoryApi.Api --startup-project src/InventoryApi.Api --output-dir Data/Migrations
 ```
 
+## Tools, packages & software
+
+**Software & runtime**
+
+| Item | Version | Why it's used |
+|---|---|---|
+| .NET SDK / ASP.NET Core | `net10.0` | Builds and runs the versioned REST API |
+| SQL Server LocalDB | Local dev | Stores products and categories with soft-delete filtering |
+| `dotnet-ef` (local tool) | `10.0.1` | Creates and applies database migrations for this repo only (see `dotnet-tools.json`) |
+
+**Backend packages**
+
+| Package | Version | Why it's used |
+|---|---|---|
+| `Asp.Versioning.Mvc` | `8.1.0` | Adds real URL-based API versioning (`/api/v1` and `/api/v2`) |
+| `Asp.Versioning.Mvc.ApiExplorer` | `8.1.0` | Exposes each API version separately so Swagger can show a dropdown per version |
+| `FluentValidation` | `11.11.0` | Defines readable validation rules for create/update requests (including DB checks) |
+| `FluentValidation.DependencyInjectionExtensions` | `11.11.0` | Registers validators automatically with ASP.NET Core dependency injection |
+| `Microsoft.EntityFrameworkCore.SqlServer` | `10.0.1` | Connects Entity Framework Core to SQL Server |
+| `Microsoft.EntityFrameworkCore.Design` | `10.0.1` | Lets `dotnet-ef` generate migrations from our C# models |
+| `Swashbuckle.AspNetCore` | `11.0.1` | Serves Swagger UI with separate docs for `v1` and `v2` |
+| `System.Security.Cryptography.Pkcs` | `9.0.23` | Explicit version pin for cryptographic support needed by SQL Server libraries |
+
+**Testing packages**
+
+| Package | Version | Why it's used |
+|---|---|---|
+| `xunit` | `2.9.3` | Runs unit tests (paging, validators) and integration tests |
+| `xunit.runner.visualstudio` | `3.1.4` | Lets `dotnet test` and Visual Studio discover and run xUnit tests |
+| `Microsoft.NET.Test.Sdk` | `17.14.1` | Core test runner platform used by `dotnet test` |
+| `Microsoft.AspNetCore.Mvc.Testing` | `10.0.1` | Boots the real API in memory to test HTTP routes, `v1`/`v2` shapes, and errors |
+| `Microsoft.EntityFrameworkCore.InMemory` | `10.0.1` | Replaces SQL Server during tests so `dotnet test` needs no real database |
+| `coverlet.collector` | `6.0.4` | Collects code coverage data when running tests |
+
 ## Folder structure
 
 ```
