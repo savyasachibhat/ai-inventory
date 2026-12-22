@@ -1,6 +1,24 @@
 # Inventory API
 
-A product catalog API built with ASP.NET Core 10 and SQL Server. This is project 2 of a [backend portfolio](../../ROADMAP.md). The focus here is REST API design itself — not just CRUD, but the things that separate a basic API from a well-designed one: paging, filtering, validation, versioning, and clear error responses.
+A product catalog API built with ASP.NET Core 10 and SQL Server. Originally project 2 of the [backend portfolio](../../ROADMAP.md) — this copy is **Milestone 6 of the [AI portfolio](../../ROADMAP.md)** ("AI features in a real app"), reused rather than rebuilt so the AI features below have a real, already-working domain to attach to instead of a toy one built just for the occasion.
+
+## AI portfolio additions (Milestone 6)
+
+**Status: reused, not yet modified.** This folder is a copy of `api projects/02-inventory-api/backend` with its git history intact — its original `origin` remote has already been removed (same lesson learned during the cloud portfolio's own reuse: a copied `.git` directory carries over its old remote, and pushing without checking first can land a commit on the wrong repo). A new GitHub repo needs to be created and added as `origin` before this gets pushed anywhere.
+
+No AI features exist here yet — that needs the funded Anthropic + Voyage AI keys from the AI portfolio root's `SETUP-GUIDE.md`. Once those exist, this milestone adds:
+
+| Feature | What it does |
+|---|---|
+| Natural-language inventory search | A free-text query ("low stock items under the electronics category") gets turned into a real filtered search against the existing `GET /api/v1/products` filters, instead of requiring the caller to already know the exact filter parameter names |
+| Low-stock report summarization | Claude summarizes a generated low-stock report into a short, readable paragraph |
+| Auto-classification | New item descriptions get an auto-suggested category via Claude, rather than requiring manual category selection on every create |
+
+Everything below this point is the **original backend-portfolio content**, unchanged, and still accurate for the base API.
+
+---
+
+The focus here is REST API design itself — not just CRUD, but the things that separate a basic API from a well-designed one: paging, filtering, validation, versioning, and clear error responses.
 
 ## What this project shows
 
