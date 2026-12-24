@@ -24,6 +24,17 @@ A product catalog API built with ASP.NET Core 10 and SQL Server. Originally proj
 
 **Error handling and rate limiting**: `AnthropicApiException` is now caught by the existing `ExceptionHandlingMiddleware` (the project's established custom-middleware pattern, not `01-knowledge-agent`'s newer `IExceptionHandler` approach — kept consistent with what this project already does) with the same 401→502 / 429→429 / 5xx→503 mapping used across the AI portfolio. All three AI endpoints sit behind a 20-requests/minute rate limiter (`anthropic-calls`), same policy name and threshold as the other AI-portfolio projects.
 
+### Tools & concepts used (Milestone 6)
+
+| Tool / Concept | What it is | Why it's used here |
+|---|---|---|
+| **Structured output for intent parsing** | Claude's JSON-schema feature, applied to turning a free-text search into typed filter fields | Natural-language search ("electronics under 500 rupees that are in stock") becomes the *exact same* typed query object the existing REST filters already accept — no separate, parallel search implementation |
+| **Dynamic enum constraints built from real DB data** | The JSON schema's allowed category names are fetched from the database at request time, not hardcoded | Guarantees Claude can only pick a category that actually exists — structurally impossible to hallucinate a fake one |
+| **Deliberately no embeddings/Voyage AI here** | — | All 3 features (search-intent parsing, report summarization, category classification) are small-known-set classification problems, not "find similar meaning across a big corpus" problems — embeddings would have added nothing |
+| **Shared filter-building helper** | One function that applies search/category/price/stock filters to a database query | Avoids the new AI search endpoint becoming a *third* copy of filter logic that already existed twice (once per API version) |
+| **3-way stock filter** (`Any` / `InStockOnly` / `OutOfStockOnly`) | A fix found by testing: the existing filter could only express "require in stock," never "require out of stock" | A real domain-model gap the AI correctly exposed by testing an awkward query — not an AI mistake, a gap in what the underlying system could even express |
+| **`dotnet user-secrets`** | A per-project local secret store outside the source tree | Keeps the real Anthropic key out of `appsettings.json` and out of git entirely, same as every other project in this portfolio |
+
 Everything below this point is the **original backend-portfolio content**, unchanged, and still accurate for the base API.
 
 ---
@@ -114,6 +125,7 @@ dotnet tool run dotnet-ef migrations add <Name> --project src/InventoryApi.Api -
 | `Microsoft.EntityFrameworkCore.Design` | `10.0.1` | Lets `dotnet-ef` generate migrations from our C# models |
 | `Swashbuckle.AspNetCore` | `11.0.1` | Serves Swagger UI with separate docs for `v1` and `v2` |
 | `System.Security.Cryptography.Pkcs` | `9.0.23` | Explicit version pin for cryptographic support needed by SQL Server libraries |
+| `Anthropic` | `13.24.0` | Official .NET SDK for calling Claude — powers Milestone 6's 3 AI endpoints |
 
 **Testing packages**
 
