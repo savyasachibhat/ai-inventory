@@ -1,9 +1,14 @@
+using System.Threading.RateLimiting;
+using Anthropic;
 using Asp.Versioning;
 using Asp.Versioning.ApiExplorer;
 using FluentValidation;
 using InventoryApi.Api.Common;
 using InventoryApi.Api.Data;
 using InventoryApi.Api.Middleware;
+using InventoryApi.Api.Options;
+using InventoryApi.Api.Services;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Swashbuckle.AspNetCore.SwaggerGen;
@@ -16,6 +21,36 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
+
+// Milestone 6 (AI portfolio) - natural-language search, low-stock summarization, and
+// auto-classification. No Voyage/embeddings here - all three features are intent-parsing or
+// classification against a small known set of fields/categories, not semantic-similarity
+// search, so there's nothing for an embedding model to add (see 02-inventory-ai/backend/README.md).
+builder.Services
+    .AddOptions<AnthropicOptions>()
+    .Bind(builder.Configuration.GetSection(AnthropicOptions.SectionName));
+
+builder.Services.AddSingleton(sp =>
+{
+    var options = sp.GetRequiredService<IOptions<AnthropicOptions>>().Value;
+    return new AnthropicClient { ApiKey = options.ApiKey };
+});
+
+builder.Services.AddScoped<NaturalLanguageSearchService>();
+builder.Services.AddScoped<LowStockReportService>();
+builder.Services.AddScoped<ProductClassificationService>();
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddFixedWindowLimiter("anthropic-calls", limiterOptions =>
+    {
+        limiterOptions.PermitLimit = 20;
+        limiterOptions.Window = TimeSpan.FromMinutes(1);
+        limiterOptions.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
+        limiterOptions.QueueLimit = 0;
+    });
+});
 
 builder.Services.AddApiVersioning(options =>
 {
@@ -51,6 +86,8 @@ if (app.Environment.IsDevelopment())
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 app.UseHttpsRedirection();
+
+app.UseRateLimiter();
 
 app.MapControllers();
 

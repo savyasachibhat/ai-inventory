@@ -4,15 +4,25 @@ A product catalog API built with ASP.NET Core 10 and SQL Server. Originally proj
 
 ## AI portfolio additions (Milestone 6)
 
-**Status: reused, not yet modified.** This folder is a copy of `api projects/02-inventory-api/backend` with its git history intact — its original `origin` remote has already been removed (same lesson learned during the cloud portfolio's own reuse: a copied `.git` directory carries over its old remote, and pushing without checking first can land a commit on the wrong repo). A new GitHub repo needs to be created and added as `origin` before this gets pushed anywhere.
+**Status: done and fully verified live — all three features confirmed against the real Anthropic API and the real SQL Server LocalDB-backed domain, not just compiled.**
 
-No AI features exist here yet — that needs the funded Anthropic + Voyage AI keys from the AI portfolio root's `SETUP-GUIDE.md`. Once those exist, this milestone adds:
-
-| Feature | What it does |
+| Endpoint | What it does |
 |---|---|
-| Natural-language inventory search | A free-text query ("low stock items under the electronics category") gets turned into a real filtered search against the existing `GET /api/v1/products` filters, instead of requiring the caller to already know the exact filter parameter names |
-| Low-stock report summarization | Claude summarizes a generated low-stock report into a short, readable paragraph |
-| Auto-classification | New item descriptions get an auto-suggested category via Claude, rather than requiring manual category selection on every create |
+| `POST /api/v1/ai/search-natural` | A free-text query (`{ "query": "..." }`) is turned into the same typed filters `GET /api/v1/products` already accepts — category, price range, stock, sort — via Claude's structured-output feature. Returns the matching products plus the interpreted filters, so you can see exactly what Claude understood from the free text. |
+| `GET /api/v1/ai/low-stock-report?threshold=10` | Queries every product at or below the threshold, then asks Claude to summarize the list into 2-4 readable sentences, flagging zero-stock items as urgent. Skips the Claude call entirely (and returns a canned message) if nothing is below the threshold — no reason to spend an API call summarizing an empty list. |
+| `POST /api/v1/ai/classify` | Given `{ "name": "...", "description": "..." }`, Claude suggests which of the *actual* existing categories the product belongs in — the schema constrains `categoryName` to an enum built from the real category names fetched from the DB at request time, so it can never hallucinate a category that doesn't exist. |
+
+**No Voyage AI / embeddings here, deliberately.** All three features are intent-parsing or classification problems against a small, known set of fields and category names — not semantic-similarity search. Claude's structured output alone is the right tool; there's nothing for an embedding model to add. (Contrast with `01-knowledge-agent`'s Milestone 3/4, where semantic search over a document corpus is exactly what embeddings are for.)
+
+**No Semantic Kernel plugin layer, same reasoning as `01-knowledge-agent`'s Milestone 5**: no official Semantic Kernel Anthropic connector exists on NuGet, so this calls the Anthropic SDK directly.
+
+**A real bug found by testing a deliberately awkward query, and fixed**: asking `search-natural` for *"electronics that are out of stock"* initially returned both the one truly-out-of-stock item **and** a well-stocked one. Root cause: the existing `ProductQueryParameters.InStockOnly` is one-directional by design (`true` = require stock > 0; `false`/`null` = no stock filter at all) — there was no way to express "out of stock only" through it, so Claude correctly left it `false` (meaning "don't filter"), and the query silently returned everything. This wasn't an AI misunderstanding; it was a domain-model gap the AI correctly exposed. Fixed by replacing the boolean with a 3-way `StockFilter` enum (`Any` / `InStockOnly` / `OutOfStockOnly`) in the natural-language layer only — `ProductFilterBuilder` (the extracted, V1-matching filter helper) still only knows `InStockOnly`; the new `OutOfStockOnly` case is applied as one extra `Where` clause in `NaturalLanguageSearchService` itself, since that's the layer allowed to do more than the plain REST endpoint. Verified live before and after: before the fix, 2 items came back (1 out of stock, 1 with 150 in stock); after, exactly the 1 out-of-stock item. A regression test (`SearchNatural_OutOfStockQuery_ReturnsOnlyZeroStockItems`) guards this.
+
+**An honest finding, not a bug**: classifying a "Steel Lunch Box" against this seed data's only 3 categories (Electronics / Groceries / Stationery) produced `Stationery`, with a visibly strained rationale ("similar to other desk and workplace organizational supplies"). This is correct behavior given the constraint, not a model failure — the schema forces a pick from a real but genuinely too-small category list, and a lunch box doesn't cleanly fit any of the three. A clearer case ("Bluetooth Earphones" → `Electronics`, confident rationale) confirms classification works well when a real fit exists; the lunch box case just shows what happens at the edge of a small seed dataset.
+
+**Shared filter helper, not a refactor of existing code**: `Common/ProductFilterBuilder.cs` extracts the exact same filter-building logic `ProductsController.GetAll` (V1) already has inline, so the natural-language endpoint doesn't become a third copy of it. V1 and V2 controllers were deliberately left untouched — they're existing, tested code outside this milestone's scope, and the small risk of a refactor wasn't worth it for a one-feature addition. The existing V1/V2 duplication (noted but not caused by this change) remains as-is.
+
+**Error handling and rate limiting**: `AnthropicApiException` is now caught by the existing `ExceptionHandlingMiddleware` (the project's established custom-middleware pattern, not `01-knowledge-agent`'s newer `IExceptionHandler` approach — kept consistent with what this project already does) with the same 401→502 / 429→429 / 5xx→503 mapping used across the AI portfolio. All three AI endpoints sit behind a 20-requests/minute rate limiter (`anthropic-calls`), same policy name and threshold as the other AI-portfolio projects.
 
 Everything below this point is the **original backend-portfolio content**, unchanged, and still accurate for the base API.
 
@@ -42,6 +52,13 @@ Try it at `/swagger` — there's a separate Swagger document for each API versio
 
 The database comes pre-loaded with 3 categories and 5 products (one of them, a USB-C Charger, deliberately out of stock, to make the `inStockOnly` filter demo-able right away).
 
+To use the Milestone 6 AI endpoints, set a real Anthropic key via `dotnet user-secrets` (see the AI portfolio root's `SETUP-GUIDE.md`) — never in `appsettings.json`:
+
+```bash
+cd src/InventoryApi.Api
+dotnet user-secrets set "Anthropic:ApiKey" "sk-ant-..."
+```
+
 ## API
 
 | Method | Route | What it does |
@@ -64,7 +81,7 @@ Query parameters for `GET /api/v1/products`: `page`, `pageSize` (max 100), `sear
 dotnet test
 ```
 
-22 tests: a few small unit tests (paging math, the validator's rules), and the rest full integration tests hitting the API over real HTTP — paging, filtering, both success and failure cases for creating a product, soft delete, and a test that checks `v1` and `v2` really do return different shapes for the same product. All of this runs against an in-memory database, so `dotnet test` never needs SQL Server.
+25 tests: a few small unit tests (paging math, the validator's rules), and the rest full integration tests hitting the API over real HTTP — paging, filtering, both success and failure cases for creating a product, soft delete, and a test that checks `v1` and `v2` really do return different shapes for the same product. All of this runs against an in-memory database, so `dotnet test` never needs SQL Server. Milestone 6 adds `AiEndpointsTests` (3 tests) — these do call the real Anthropic API and self-skip (not fail) if no key is configured, same convention as the AI portfolio's other projects.
 
 ## EF Core migrations
 

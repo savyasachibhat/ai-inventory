@@ -1,4 +1,5 @@
 using System.Net;
+using Anthropic.Exceptions;
 using FluentValidation;
 using InventoryApi.Api.Common.Exceptions;
 using Microsoft.AspNetCore.Mvc;
@@ -27,6 +28,29 @@ public class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Exception
         catch (ConflictException ex)
         {
             await WriteProblem(context, HttpStatusCode.Conflict, "Conflict", ex.Message);
+        }
+        catch (AnthropicApiException ex)
+        {
+            // Milestone 6 (AI portfolio) - same mapping as 01-knowledge-agent's dedicated
+            // AnthropicExceptionHandler, folded into this project's existing middleware
+            // instead of introducing the newer IExceptionHandler pattern just for one case.
+            var status = ex switch
+            {
+                AnthropicUnauthorizedException => HttpStatusCode.BadGateway,
+                AnthropicRateLimitException => HttpStatusCode.TooManyRequests,
+                Anthropic5xxException => HttpStatusCode.ServiceUnavailable,
+                _ => HttpStatusCode.BadGateway,
+            };
+
+            var title = ex switch
+            {
+                AnthropicUnauthorizedException => "Anthropic rejected the request's API key",
+                AnthropicRateLimitException => "Rate limited by Anthropic - back off and retry",
+                Anthropic5xxException => "Anthropic is temporarily unavailable",
+                _ => "The call to Anthropic's API failed",
+            };
+
+            await WriteProblem(context, status, title, ex.Message);
         }
         catch (Exception ex)
         {
